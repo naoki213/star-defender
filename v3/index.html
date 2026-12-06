@@ -589,12 +589,12 @@
     }
     if (state === 'play' && readyTime > 0){
       ctx.textAlign = 'center'; ctx.fillStyle = '#ffd23f'; ctx.font = 'bold 30px monospace';
-      ctx.fillText('STAGE ' + level, W/2, H/2 - 40);
-      ctx.fillStyle = '#9aa7c7'; ctx.font = 'bold 16px sans-serif'; ctx.fillText('― ' + theme().name + ' ―', W/2, H/2 - 12);
+      ctx.fillText('STAGE ' + level, W/2, H/2 + 10);
+      ctx.fillStyle = '#9aa7c7'; ctx.font = 'bold 16px sans-serif'; ctx.fillText('― ' + theme().name + ' ―', W/2, H/2 + 38);
       if (isBossStage() && readyTime < 2.6 && Math.floor(readyTime*5) % 2){
-        ctx.fillStyle = 'rgba(255,40,80,.25)'; ctx.fillRect(0, H/2 + 4, W, 44);
-        ctx.fillStyle = '#ff4f6e'; ctx.font = 'bold 30px monospace'; ctx.fillText('WARNING', W/2, H/2 + 37);
-      } else if (!isBossStage() && readyTime < 1.2 && Math.floor(readyTime*4) % 2){ ctx.fillStyle = '#e8f0ff'; ctx.font = 'bold 18px monospace'; ctx.fillText('READY', W/2, H/2 + 30); }
+        ctx.fillStyle = 'rgba(255,40,80,.25)'; ctx.fillRect(0, H/2 + 54, W, 44);
+        ctx.fillStyle = '#ff4f6e'; ctx.font = 'bold 30px monospace'; ctx.fillText('WARNING', W/2, H/2 + 87);
+      } else if (!isBossStage() && readyTime < 1.2 && Math.floor(readyTime*4) % 2){ ctx.fillStyle = '#e8f0ff'; ctx.font = 'bold 18px monospace'; ctx.fillText('READY', W/2, H/2 + 72); }
     }
     // 会話ウィンドウ（1990年代のゲームらしい演出）
     if (talk && state === 'play'){
