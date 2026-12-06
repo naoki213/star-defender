@@ -12,7 +12,7 @@ Claude（AI）と一緒に作った、ブラウザで遊べるインベーダー
 | Ver2.0 | 1980年代 | 急降下攻撃・パワーアップ・BGM・走査線・**星のかけら＆流星群** | [v2](https://naoki213.github.io/star-defender/v2/) |
 | Ver3.0 | 1990年代 | 巨大ボス・ステージごとの世界・ストーリー・**取り戻した星が夜空に灯る** | [v3](https://naoki213.github.io/star-defender/v3/) |
 
-トップページ（https://naoki213.github.io/star-defender/）は常に最新版です。
+トップページ（https://naoki213.github.io/star-defender/）は常に最新版です。Ver3.0は `?boss` を付けるとボス戦から遊べます。
 
 ## 遊び方
 
@@ -42,3 +42,4 @@ Claude での作り方は note の記事で解説しています。
 
 - Ver1.0の作り方：https://note.com/eager_emu7727/n/n717a3afc83e5
 - 【連載#1】Ver2.0「1980年代アーケード編」：https://note.com/eager_emu7727/n/nb159c87a070f
+- 【連載#2】Ver3.0「1990年代編」：https://note.com/eager_emu7727/n/nce61c1223a45
