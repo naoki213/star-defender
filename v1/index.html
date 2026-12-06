@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>STAR DEFENDER Ver1.0｜1978〜80年アーケード編</title>
+<meta name="description" content="Claudeと一緒に作った、ブラウザで遊べるインベーダー風シューティングゲーム。">
+<style>
+  :root { --bg:#05060f; --fg:#e8f0ff; --accent:#4cffb0; --warn:#ff5d73; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html,body { height:100%; background:var(--bg); color:var(--fg);
+    font-family:"Hiragino Sans","Noto Sans JP",system-ui,sans-serif; overflow:hidden; touch-action:none; }
+  #wrap { position:relative; width:100%; height:100%; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  canvas { display:block; image-rendering:pixelated; background:radial-gradient(ellipse at 50% 30%,#0d1430 0%,#05060f 70%); border:1px solid #1c2448; border-radius:8px; max-width:100%; max-height:calc(100% - 90px); }
+  #overlay { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; pointer-events:none; }
+  #overlay.show { pointer-events:auto; background:rgba(5,6,15,.78); backdrop-filter:blur(2px); }
+  .title { font-size:clamp(32px,7vw,64px); font-weight:900; letter-spacing:.12em; color:var(--accent); text-shadow:0 0 18px rgba(76,255,176,.6); }
+  .sub { margin-top:12px; font-size:clamp(13px,2.4vw,17px); opacity:.85; line-height:1.9; }
+  .btn { margin-top:24px; pointer-events:auto; background:var(--accent); color:#05060f; border:none; font-weight:800; font-size:18px; padding:12px 34px; border-radius:999px; cursor:pointer; box-shadow:0 0 20px rgba(76,255,176,.5); }
+  .hidden { display:none !important; }
+  #touch { display:none; width:100%; max-width:640px; gap:10px; padding:10px; }
+  #touch button { flex:1; height:64px; border-radius:14px; border:1px solid #2a3566; background:#111833; color:var(--fg); font-size:22px; font-weight:800; user-select:none; -webkit-user-select:none; }
+  #touch button.fire { flex:1.4; background:#143a2c; border-color:var(--accent); color:var(--accent); }
+  @media (hover:none) and (pointer:coarse) { #touch { display:flex; } }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="game" width="480" height="600"></canvas>
+  <div id="touch">
+    <button id="tLeft" aria-label="左へ移動">◀</button>
+    <button id="tFire" class="fire" aria-label="発射">FIRE</button>
+    <button id="tRight" aria-label="右へ移動">▶</button>
+  </div>
+  <div style="margin-top:6px;font-size:12px;opacity:.6">バージョン：<a href="./" style="color:#e8f0ff;margin:0 6px">Ver1.0</a><a href="../v2/" style="color:#e8f0ff;margin:0 6px">Ver2.0</a></div>
+  <div id="overlay" class="show">
+    <div class="title" id="ovTitle">STAR DEFENDER</div>
+    <div class="sub" id="ovSub">迫りくる侵略者から、星を守れ。<br>← → で移動　スペースで発射　P で一時停止</div>
+    <button class="btn" id="ovBtn">START</button>
+  </div>
+</div>
+<script>
+(() => {
+  // ===== 基本設定 =====
+  const cvs = document.getElementById('game');
+  const ctx = cvs.getContext('2d');
+  const W = cvs.width, H = cvs.height;
+  const overlay = document.getElementById('overlay');
+  const ovTitle = document.getElementById('ovTitle');
+  const ovSub = document.getElementById('ovSub');
+  const ovBtn = document.getElementById('ovBtn');
+
+  // ハイスコアは端末ごとに保存（使えない環境でも動くように try/catch）
+  const store = {
+    get(){ try { return Number(localStorage.getItem('sd_hi')) || 0; } catch(e){ return 0; } },
+    set(v){ try { localStorage.setItem('sd_hi', String(v)); } catch(e){} }
+  };
+
+  // ===== 効果音（Web Audio で簡単なビープ音を鳴らす） =====
+  let actx = null;
+  function beep(freq, dur, type='square', vol=0.05){
+    try {
+      actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = type; o.frequency.value = freq;
+      g.gain.setValueAtTime(vol, actx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.0001, actx.currentTime + dur);
+      o.connect(g); g.connect(actx.destination);
+      o.start(); o.stop(actx.currentTime + dur);
+    } catch(e){}
+  }
+
+  // ===== ドット絵（オリジナルデザイン：1 = 塗る） =====
+  const SPRITES = {
+    squid: [ // 上段：クラゲ型
+      ['..1111..','.111111.','11.11.11','11111111','..1..1..','.1.11.1.','1.1..1.1','........'],
+      ['..1111..','.111111.','11.11.11','11111111','.1.11.1.','1..11..1','.1....1.','........']],
+    crab: [ // 中段：カニ型
+      ['.1....1.','..1111..','.111111.','11.11.11','11111111','1.1111.1','1.1..1.1','..1..1..'],
+      ['.1....1.','1.1111.1','1111111.','11.11.11','11111111','.111111.','.1....1.','1......1']],
+    orb: [ // 下段：まんまる型
+      ['..1111..','.111111.','11111111','1..11..1','11111111','.1.11.1.','1.1..1.1','.1....1.'],
+      ['..1111..','.111111.','11111111','1..11..1','11111111','..1..1..','.1.11.1.','1......1']],
+    ship: ['.....1.....','....111....','....111....','.111111111.','11111111111','11111111111','11.11111.11'],
+    ufo:  ['....111111....','..1111111111..','.11.11.11.11.1','11111111111111','..111....111..']
+  };
+  function drawSprite(map, x, y, px, color){
+    ctx.fillStyle = color;
+    for (let r=0; r<map.length; r++)
+      for (let c=0; c<map[r].length; c++)
+        if (map[r][c] === '1') ctx.fillRect(x + c*px, y + r*px, px, px);
+  }
+
+  // ===== ゲームの状態 =====
+  const ROWS = 5, COLS = 9, EW = 24, EH = 24, GAP_X = 14, GAP_Y = 14;
+  let state = 'title'; // title / play / pause / over / clear
+  let score = 0, hi = store.get(), lives = 3, level = 1;
+  let player, bullets, eBullets, enemies, shields, particles, ufo, stars;
+  let dir = 1, stepTimer = 0, stepInterval = 0.8, frame = 0, ufoTimer = 0;
+  const keys = {};
+
+  function makeStars(){
+    stars = Array.from({length:70}, () => ({ x:Math.random()*W, y:Math.random()*H, s:Math.random()*1.6+0.3, v:Math.random()*12+4 }));
+  }
+
+  function makeEnemies(){
+    enemies = [];
+    const totalW = COLS*EW + (COLS-1)*GAP_X;
+    const startX = (W - totalW)/2, startY = 80 + Math.min(level-1,5)*12;
+    for (let r=0; r<ROWS; r++){
+      const type = r === 0 ? 'squid' : (r < 3 ? 'crab' : 'orb');
+      const pts = type === 'squid' ? 30 : (type === 'crab' ? 20 : 10);
+      const color = type === 'squid' ? '#ff7bd5' : (type === 'crab' ? '#7bd0ff' : '#b6ff7b');
+      for (let c=0; c<COLS; c++)
+        enemies.push({ x:startX + c*(EW+GAP_X), y:startY + r*(EH+GAP_Y), type, pts, color, alive:true });
+    }
+  }
+
+  function makeShields(){
+    shields = [];
+    const n = 4, bw = 6, cols = 9, rows = 6;
+    for (let i=0; i<n; i++){
+      const baseX = (W/(n+1))*(i+1) - (cols*bw)/2, baseY = H - 130;
+      for (let r=0; r<rows; r++) for (let c=0; c<cols; c++){
+        if (r === 0 && (c === 0 || c === cols-1)) continue;              // 角を丸く
+        if (r >= rows-2 && c >= 3 && c <= 5) continue;                  // 下に切り欠き
+        shields.push({ x:baseX + c*bw, y:baseY + r*bw, w:bw, h:bw, hp:3 });
+      }
+    }
+  }
+
+  function resetLevel(){
+    player = player || { x:W/2 - 16, y:H - 60, w:33, h:21, cool:0, inv:0 };
+    player.x = W/2 - 16; player.inv = 1.5;
+    bullets = []; eBullets = []; particles = []; ufo = null;
+    dir = 1; stepTimer = 0; ufoTimer = 8 + Math.random()*8;
+    stepInterval = Math.max(0.25, 0.8 - (level-1)*0.08);
+    makeEnemies(); makeShields();
+  }
+
+  function newGame(){
+    score = 0; lives = 3; level = 1; player = null;
+    resetLevel(); state = 'play'; hideOverlay();
+  }
+
+  // ===== 画面の表示切り替え =====
+  function showOverlay(title, sub, btn){
+    ovTitle.textContent = title; ovSub.innerHTML = sub; ovBtn.textContent = btn;
+    overlay.classList.remove('hidden'); overlay.classList.add('show');
+  }
+  function hideOverlay(){ overlay.classList.add('hidden'); overlay.classList.remove('show'); }
+
+  ovBtn.addEventListener('click', () => {
+    if (state === 'clear'){ level++; resetLevel(); state = 'play'; hideOverlay(); }
+    else newGame();
+  });
+
+  // ===== 入力（キーボード） =====
+  addEventListener('keydown', e => {
+    if (['ArrowLeft','ArrowRight','Space',' '].includes(e.key) || e.code === 'Space') e.preventDefault();
+    keys[e.code] = true;
+    if (e.code === 'KeyP' && (state === 'play' || state === 'pause')){
+      state = state === 'play' ? 'pause' : 'play';
+      state === 'pause' ? showOverlay('PAUSE', 'P キーで再開', 'もう一度はじめる') : hideOverlay();
+    }
+    if ((e.code === 'Enter' || e.code === 'Space') && (state === 'title' || state === 'over')) newGame();
+    if (e.code === 'Enter' && state === 'clear') ovBtn.click();
+  });
+  addEventListener('keyup', e => { keys[e.code] = false; });
+
+  // ===== 入力（スマホのタッチボタン） =====
+  function hold(id, code){
+    const el = document.getElementById(id);
+    const on = e => { e.preventDefault(); keys[code] = true; };
+    const off = e => { e.preventDefault(); keys[code] = false; };
+    el.addEventListener('touchstart', on, {passive:false});
+    el.addEventListener('touchend', off, {passive:false});
+    el.addEventListener('touchcancel', off, {passive:false});
+    el.addEventListener('mousedown', on); el.addEventListener('mouseup', off); el.addEventListener('mouseleave', off);
+  }
+  hold('tLeft','ArrowLeft'); hold('tRight','ArrowRight'); hold('tFire','Space');
+
+  // ===== 当たり判定 =====
+  const hit = (a,b) => a.x < b.x+b.w && a.x+a.w > b.x && a.y < b.y+b.h && a.y+a.h > b.y;
+
+  function explode(x, y, color, n=14){
+    for (let i=0; i<n; i++){
+      const a = Math.random()*Math.PI*2, s = Math.random()*120+40;
+      particles.push({ x, y, vx:Math.cos(a)*s, vy:Math.sin(a)*s, life:0.5+Math.random()*0.3, color });
+    }
+  }
+
+  function hitShield(b){
+    for (const s of shields){
+      if (s.hp > 0 && hit(b, s)){ s.hp--; return true; }
+    }
+    return false;
+  }
+
+  // ===== 毎フレームの更新 =====
+  function update(dt){
+    for (const s of stars){ s.y += s.v*dt; if (s.y > H) { s.y = 0; s.x = Math.random()*W; } }
+    if (state !== 'play'){ updateParticles(dt); return; }
+
+    // プレイヤー移動と発射
+    const speed = 240;
+    if (keys.ArrowLeft || keys.KeyA) player.x -= speed*dt;
+    if (keys.ArrowRight || keys.KeyD) player.x += speed*dt;
+    player.x = Math.max(8, Math.min(W - player.w - 8, player.x));
+    player.cool -= dt; player.inv -= dt;
+    if ((keys.Space) && player.cool <= 0 && bullets.length < 2){
+      bullets.push({ x:player.x + player.w/2 - 1.5, y:player.y - 10, w:3, h:12, vy:-480 });
+      player.cool = 0.32; beep(880, 0.08, 'square', 0.04);
+    }
+
+    // 弾の移動
+    for (const b of bullets) b.y += b.vy*dt;
+    for (const b of eBullets) b.y += b.vy*dt;
+
+    // 敵の行進：一定間隔で一歩ずつ動く（数が減るほど速くなる）
+    const alive = enemies.filter(e => e.alive);
+    const ratio = alive.length / (ROWS*COLS);
+    stepTimer += dt;
+    const interval = Math.max(0.05, stepInterval * (0.25 + 0.75*ratio));
+    if (stepTimer >= interval){
+      stepTimer = 0; frame ^= 1;
+      const minX = Math.min(...alive.map(e => e.x)), maxX = Math.max(...alive.map(e => e.x + EW));
+      if ((dir > 0 && maxX + 10 > W - 10) || (dir < 0 && minX - 10 < 10)){
+        dir *= -1; for (const e of alive) e.y += 18;
+      } else {
+        for (const e of alive) e.x += 10*dir;
+      }
+      beep(frame ? 110 : 90, 0.06, 'triangle', 0.05);
+    }
+
+    // 敵の攻撃：各列の一番下の敵がランダムに撃つ
+    const fireChance = (0.9 + level*0.25) * dt;
+    if (Math.random() < fireChance && alive.length){
+      const cols = {};
+      for (const e of alive){ const k = Math.round(e.x); if (!cols[k] || cols[k].y < e.y) cols[k] = e; }
+      const shooters = Object.values(cols);
+      const s = shooters[Math.floor(Math.random()*shooters.length)];
+      eBullets.push({ x:s.x + EW/2 - 2, y:s.y + EH, w:4, h:10, vy:200 + level*20 });
+    }
+
+    // UFO：ときどき上空を横切る
+    ufoTimer -= dt;
+    if (!ufo && ufoTimer <= 0){
+      const fromLeft = Math.random() < 0.5;
+      ufo = { x: fromLeft ? -50 : W + 10, y:44, w:42, h:15, vx: fromLeft ? 110 : -110 };
+      ufoTimer = 15 + Math.random()*10;
+    }
+    if (ufo){ ufo.x += ufo.vx*dt; if (ufo.x < -60 || ufo.x > W + 60) ufo = null; }
+
+    // 自分の弾の当たり判定
+    for (const b of bullets){
+      if (b.dead) continue;
+      if (b.y < 0){ b.dead = true; continue; }
+      if (hitShield(b)){ b.dead = true; continue; }
+      if (ufo && hit(b, ufo)){
+        const bonus = [50,100,150,300][Math.floor(Math.random()*4)];
+        score += bonus; explode(ufo.x + 21, ufo.y + 8, '#ffd23f', 24);
+        particles.push({ text:'+' + bonus, x:ufo.x, y:ufo.y, vx:0, vy:-30, life:1, color:'#ffd23f' });
+        ufo = null; b.dead = true; beep(1200, 0.25, 'sawtooth', 0.05); continue;
+      }
+      for (const e of alive){
+        if (e.alive && hit(b, {x:e.x, y:e.y, w:EW, h:EH})){
+          e.alive = false; b.dead = true; score += e.pts;
+          explode(e.x + EW/2, e.y + EH/2, e.color); beep(220, 0.12, 'sawtooth', 0.05);
+          break;
+        }
+      }
+    }
+
+    // 敵の弾の当たり判定
+    for (const b of eBullets){
+      if (b.dead) continue;
+      if (b.y > H){ b.dead = true; continue; }
+      if (hitShield(b)){ b.dead = true; continue; }
+      if (player.inv <= 0 && hit(b, player)){
+        b.dead = true; loseLife();
+      }
+    }
+    // 自分の弾と敵の弾がぶつかったら相殺
+    for (const a of bullets) for (const b of eBullets)
+      if (!a.dead && !b.dead && hit(a,b)){ a.dead = b.dead = true; }
+
+    bullets = bullets.filter(b => !b.dead);
+    eBullets = eBullets.filter(b => !b.dead);
+
+    // 敵がシールドに触れたら削る／下まで来たらゲームオーバー
+    for (const e of alive){
+      for (const s of shields) if (s.hp > 0 && hit({x:e.x,y:e.y,w:EW,h:EH}, s)) s.hp = 0;
+      if (e.y + EH >= player.y){ lives = 0; loseLife(true); break; }
+    }
+
+    if (score > hi){ hi = score; store.set(hi); }
+    updateParticles(dt);
+
+    if (state === 'play' && enemies.every(e => !e.alive)){
+      state = 'clear'; beep(660,0.15); setTimeout(()=>beep(990,0.25),150);
+      showOverlay('STAGE ' + level + ' CLEAR!', 'スコア ' + score + '<br>次のステージは、敵が少し手強くなります。', 'NEXT STAGE');
+    }
+  }
+
+  function loseLife(force){
+    explode(player.x + player.w/2, player.y + player.h/2, '#4cffb0', 30);
+    beep(70, 0.5, 'sawtooth', 0.08);
+    lives = force ? 0 : lives - 1;
+    if (lives <= 0){
+      state = 'over';
+      showOverlay('GAME OVER', 'スコア ' + score + '　ハイスコア ' + hi + '<br>Enter / スペースでもう一度', 'RETRY');
+    } else {
+      player.inv = 2; eBullets = [];
+    }
+  }
+
+  function updateParticles(dt){
+    for (const p of particles){ p.x += p.vx*dt; p.y += p.vy*dt; p.life -= dt; }
+    particles = (particles || []).filter(p => p.life > 0);
+  }
+
+  // ===== 描画 =====
+  function draw(){
+    ctx.clearRect(0,0,W,H);
+    for (const s of stars){ ctx.fillStyle = 'rgba(200,220,255,' + (0.3 + s.s/3) + ')'; ctx.fillRect(s.x, s.y, s.s, s.s); }
+    if (!enemies){ return; }
+
+    // スコア表示
+    ctx.fillStyle = '#e8f0ff'; ctx.font = 'bold 15px monospace'; ctx.textAlign = 'left';
+    ctx.fillText('SCORE ' + String(score).padStart(5,'0'), 14, 24);
+    ctx.textAlign = 'center'; ctx.fillText('HI ' + String(hi).padStart(5,'0'), W/2, 24);
+    ctx.textAlign = 'right'; ctx.fillText('STAGE ' + level, W - 14, 24);
+
+    for (const e of enemies) if (e.alive) drawSprite(SPRITES[e.type][frame], e.x, e.y, 3, e.color);
+    if (ufo) drawSprite(SPRITES.ufo, ufo.x, ufo.y, 3, '#ffd23f');
+
+    for (const s of shields) if (s.hp > 0){
+      ctx.fillStyle = ['#0000','#1f7a55','#2fb57c','#4cffb0'][s.hp]; ctx.fillRect(s.x, s.y, s.w, s.h);
+    }
+
+    if (state !== 'over' && (player.inv <= 0 || Math.floor(player.inv*10) % 2 === 0))
+      drawSprite(SPRITES.ship, player.x, player.y, 3, '#4cffb0');
+
+    ctx.fillStyle = '#ffffff'; for (const b of bullets) ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.fillStyle = '#ff5d73';
+    for (const b of eBullets){ // ジグザグの弾
+      const z = Math.floor(b.y/6) % 2 ? 1 : -1;
+      ctx.fillRect(b.x + z, b.y, 2, 5); ctx.fillRect(b.x - z + 2, b.y + 5, 2, 5);
+    }
+
+    for (const p of particles){
+      ctx.globalAlpha = Math.max(0, p.life);
+      if (p.text){ ctx.fillStyle = p.color; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'left'; ctx.fillText(p.text, p.x, p.y); }
+      else { ctx.fillStyle = p.color; ctx.fillRect(p.x, p.y, 3, 3); }
+    }
+    ctx.globalAlpha = 1;
+
+    // 残機と地面のライン
+    ctx.fillStyle = '#4cffb0'; ctx.fillRect(0, H - 28, W, 2);
+    ctx.fillStyle = '#e8f0ff'; ctx.font = 'bold 14px monospace'; ctx.textAlign = 'left'; ctx.fillText(String(lives), 14, H - 8);
+    for (let i=0; i<lives-1; i++) drawSprite(SPRITES.ship, 34 + i*40, H - 22, 2, '#4cffb0');
+  }
+
+  // ===== メインループ =====
+  let last = performance.now();
+  function loop(now){
+    const dt = Math.min(0.05, (now - last)/1000); last = now;
+    update(dt); draw();
+    requestAnimationFrame(loop);
+  }
+
+  makeStars(); resetLevel();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
