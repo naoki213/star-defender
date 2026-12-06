@@ -26,3 +26,5 @@ Claude（AI）と一緒に作った、ブラウザで遊べるインベーダー
 ## 作り方
 
 Claude での作り方は note の記事で解説しています。
+
+▶ https://note.com/eager_emu7727/n/n717a3afc83e5
