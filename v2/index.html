@@ -254,7 +254,9 @@
   }
 
   // ===== 更新 =====
+  const FREEZE = /freeze/.test(location.search);  // 撮影用：流星群の途中で一時停止
   function update(dt){
+    if (FREEZE && meteorTime > 0 && meteorTime < 1.0) return;
     t += dt;
     for (const L of layers) for (const s of L){ s.y += s.v*dt*(meteorTime>0?4:1); if (s.y > H){ s.y = 0; s.x = Math.random()*W; } }
     shake = Math.max(0, shake - dt*20); flash = Math.max(0, flash - dt);
