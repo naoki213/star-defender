@@ -370,6 +370,20 @@
     requestAnimationFrame(loop);
   }
 
+
+  // ===== デモ（自動プレイ）：URLに ?demo を付けたときだけ =====
+  const DEMO = /demo/.test(location.search);
+  if (DEMO){
+    let dt0 = 0;
+    setInterval(() => {
+      if (state === 'title' || state === 'over') newGame();
+      if (state === 'clear') ovBtn.click();
+      dt0 += 0.1;
+      keys.Space = true;
+      keys.ArrowLeft = Math.sin(dt0*0.9) < -0.2;
+      keys.ArrowRight = Math.sin(dt0*0.9) > 0.2;
+    }, 100);
+  }
   makeStars(); resetLevel();
   requestAnimationFrame(loop);
 })();

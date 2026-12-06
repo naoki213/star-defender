@@ -473,6 +473,20 @@
 
   let last = performance.now();
   function loop(now){ const dt = Math.min(0.05, (now - last)/1000); last = now; update(dt); draw(); requestAnimationFrame(loop); }
+
+  // ===== デモ（自動プレイ）：URLに ?demo を付けたときだけ =====
+  const DEMO = /demo/.test(location.search);
+  if (DEMO){
+    let dt0 = 0;
+    setInterval(() => {
+      if (state === 'title' || state === 'over') newGame();
+      if (state === 'clear') ovBtn.click();
+      dt0 += 0.1;
+      keys.Space = true; if (shardCount >= SHARD_MAX) callMeteor();
+      keys.ArrowLeft = Math.sin(dt0*0.9) < -0.2;
+      keys.ArrowRight = Math.sin(dt0*0.9) > 0.2;
+    }, 100);
+  }
   resetLevel();
   requestAnimationFrame(loop);
 })();
