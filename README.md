@@ -39,4 +39,5 @@ Claude（AI）と一緒に作った、ブラウザで遊べるインベーダー
 
 Claude での作り方は note の記事で解説しています。
 
-▶ https://note.com/eager_emu7727/n/n717a3afc83e5
+- Ver1.0の作り方：https://note.com/eager_emu7727/n/n717a3afc83e5
+- 【連載#1】Ver2.0「1980年代アーケード編」：https://note.com/eager_emu7727/n/nb159c87a070f
